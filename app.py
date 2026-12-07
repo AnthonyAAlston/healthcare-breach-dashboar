@@ -27,7 +27,9 @@ def load_reports(source, suffix):
             raw = pd.read_csv(source, encoding="cp1252")
 
     raw.columns = raw.columns.str.strip()
+    entity = "Name of Covered Entity"
     reports = raw[[DATE, TYPE, AFFECTED]].copy()
+    reports[entity] = raw.get(entity, pd.Series("Unlisted entity", index=raw.index)).fillna("Unlisted entity")
     reports[DATE] = pd.to_datetime(reports[DATE], format="mixed", errors="coerce")
     reports[TYPE] = reports[TYPE].astype("string").str.strip()
     reports[AFFECTED] = pd.to_numeric(
@@ -133,14 +135,16 @@ def dashboard():
     with st.container(border=True):
         st.subheader("Share of breach reports")
         st.caption(f"{frequency[TYPE]} had {frequency['Reports']:,} reports ({frequency['Report share']:.1%}).")
-        composition = base.mark_bar(size=35).encode(
-            x=alt.X("Report share:Q", stack="zero", title="Share of reports",
-                    scale=alt.Scale(domain=[0, 1]), axis=alt.Axis(format=".0%")),
+        donut = base.mark_arc(innerRadius=68, outerRadius=110, strokeWidth=1).encode(
+            theta=alt.Theta("Reports:Q"),
             color=colors,
             order=alt.Order("Reports:Q", sort="descending"),
             tooltip=[TYPE, alt.Tooltip("Reports:Q", format=",d"), alt.Tooltip("Report share:Q", format=".1%")],
         )
-        st.altair_chart(composition.properties(height=55), width="stretch")
+        center = alt.Chart(pd.DataFrame({"label": [f"{len(visible):,} reports"]})).mark_text(
+            fontSize=19, fontWeight="bold",
+        ).encode(text="label:N")
+        st.altair_chart((donut + center).properties(height=245), width="stretch")
         breakdown = " · ".join(
             f"**{row[TYPE]}** {row['Report share']:.1%}"
             for _, row in summary.sort_values("Reports", ascending=False).iterrows()
@@ -165,6 +169,40 @@ def dashboard():
         )
         values = median_base.mark_text(align="left", dx=10, fontWeight="bold").encode(text="MedianLabel:N")
         st.altair_chart((stems + dots + values).properties(height=max(155, len(summary) * 32)), width="stretch")
+
+    with st.container(border=True):
+        st.subheader("Reported impact by submission year")
+        st.caption("Totals reflect when breaches were reported. The 2026 data ends on November 10.")
+        annual = visible.assign(Year=visible[DATE].dt.year).groupby("Year")[AFFECTED].sum()
+        annual = annual.reindex(range(years[0], years[1] + 1), fill_value=0).rename("Affected").reset_index()
+        trend = alt.Chart(annual).mark_line(point=True, strokeWidth=3, color="#3d85f7").encode(
+            x=alt.X("Year:O", title=None, axis=alt.Axis(labelAngle=0)),
+            y=alt.Y("Affected:Q", title="Reported individuals affected", axis=alt.Axis(format="~s")),
+            tooltip=["Year:O", alt.Tooltip("Affected:Q", title="Individuals affected", format=",.0f")],
+        )
+        st.altair_chart(trend.properties(height=245), width="stretch")
+
+    with st.container(border=True):
+        st.subheader("Largest individual breach reports")
+        st.caption("Up to five reports ranked by reported individuals affected in the selected view.")
+        entity = "Name of Covered Entity"
+        largest = visible.nlargest(5, AFFECTED).copy()
+        largest["Rank"] = range(1, len(largest) + 1)
+        largest["Report"] = largest["Rank"].astype(str) + ". " + largest[entity]
+        largest["Impact label"] = largest[AFFECTED].map(concise)
+        ranked = alt.Chart(largest).encode(
+            y=alt.Y("Report:N", title=None, sort=alt.SortField("Rank", order="ascending"),
+                    axis=alt.Axis(labelLimit=280)),
+            x=alt.X(f"{AFFECTED}:Q", title="Reported individuals affected", axis=alt.Axis(format="~s"),
+                    scale=alt.Scale(domain=[0, max(1, float(largest[AFFECTED].max()) * 1.2)])),
+        )
+        bars = ranked.mark_bar(cornerRadiusEnd=5, size=19).encode(
+            color=colors,
+            tooltip=[entity, TYPE, alt.Tooltip(f"{DATE}:T", title="Submitted", format="%b %d, %Y"),
+                     alt.Tooltip(f"{AFFECTED}:Q", format=",.0f")],
+        )
+        labels = ranked.mark_text(align="left", dx=6, fontWeight="bold").encode(text="Impact label:N")
+        st.altair_chart((bars + labels).properties(height=max(110, len(largest) * 33)), width="stretch")
 
     with st.expander("Exact figures by breach type"):
         st.dataframe(
