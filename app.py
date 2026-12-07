@@ -130,29 +130,41 @@ def dashboard():
         )
         st.altair_chart((impact + labels).properties(height=max(180, len(summary) * 37)), width="stretch")
 
-    frequency_column, size_column = st.columns(2, gap="medium")
-    with frequency_column.container(border=True):
+    with st.container(border=True):
         st.subheader("Share of breach reports")
         st.caption(f"{frequency[TYPE]} had {frequency['Reports']:,} reports ({frequency['Report share']:.1%}).")
-        donut = base.mark_arc(innerRadius=63, outerRadius=104, stroke="white", strokeWidth=2).encode(
-            theta=alt.Theta("Reports:Q"),
-            color=alt.Color(f"{TYPE}:N", scale=color_scale, title=None,
-                            legend=alt.Legend(orient="bottom", columns=1, labelLimit=255)),
+        composition = base.mark_bar(size=35).encode(
+            x=alt.X("Report share:Q", stack="zero", title="Share of reports",
+                    scale=alt.Scale(domain=[0, 1]), axis=alt.Axis(format=".0%")),
+            color=colors,
             order=alt.Order("Reports:Q", sort="descending"),
             tooltip=[TYPE, alt.Tooltip("Reports:Q", format=",d"), alt.Tooltip("Report share:Q", format=".1%")],
         )
-        st.altair_chart(donut.properties(height=215), width="stretch")
+        st.altair_chart(composition.properties(height=55), width="stretch")
+        breakdown = " · ".join(
+            f"**{row[TYPE]}** {row['Report share']:.1%}"
+            for _, row in summary.sort_values("Reports", ascending=False).iterrows()
+        )
+        st.markdown(breakdown)
 
-    with size_column.container(border=True):
+    with st.container(border=True):
         st.subheader("Typical breach size")
-        st.caption(f"{typical[TYPE]} had the highest median at {typical['Median']:,.1f} individuals affected per report.")
-        median_plot = base.mark_circle(size=155, opacity=1).encode(
-            x=alt.X("Median:Q", title="Median individuals affected per report", axis=alt.Axis(format="~s")),
-            y=alt.Y(f"{TYPE}:N", title=None, sort="-x", axis=alt.Axis(labelLimit=146)),
+        st.caption("Median individuals affected per report")
+        median_base = alt.Chart(summary.assign(MedianLabel=summary["Median"].map(
+            lambda value: f"{value:,.1f}".removesuffix(".0")
+        ))).encode(
+            y=alt.Y(f"{TYPE}:N", title=None, sort=alt.SortField("Median", order="descending"),
+                    axis=alt.Axis(labelLimit=290)),
+            x=alt.X("Median:Q", title=None, axis=alt.Axis(format="~s"),
+                    scale=alt.Scale(domain=[0, max(1, float(typical["Median"]) * 1.2)])),
+        )
+        stems = median_base.mark_rule(opacity=0.35, strokeWidth=2).encode(x2=alt.datum(0), color=colors)
+        dots = median_base.mark_circle(size=115, opacity=1).encode(
             color=colors,
             tooltip=[TYPE, alt.Tooltip("Median:Q", format=",.1f"), alt.Tooltip("Reports:Q", format=",d")],
         )
-        st.altair_chart(median_plot.properties(height=215), width="stretch")
+        values = median_base.mark_text(align="left", dx=10, fontWeight="bold").encode(text="MedianLabel:N")
+        st.altair_chart((stems + dots + values).properties(height=max(155, len(summary) * 32)), width="stretch")
 
     with st.expander("Exact figures by breach type"):
         st.dataframe(
