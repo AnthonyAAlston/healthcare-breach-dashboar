@@ -1,3 +1,4 @@
+from html import escape
 from pathlib import Path
 
 import altair as alt
@@ -55,6 +56,7 @@ def reset_filters():
 
 def dashboard():
     st.set_page_config(page_title="Healthcare Breach Explorer", layout="wide")
+    value_color = "#f0f2f6" if st.context.theme.type == "dark" else "#263244" if st.context.theme.type == "light" else "#767676"
     st.title("Healthcare Breach Explorer")
     st.markdown("Which types of healthcare data breaches were associated with the largest numbers of reported individuals affected?")
     st.caption("HHS Office for Civil Rights · Breach submissions from Jan 1, 2020 through Nov 10, 2026")
@@ -109,7 +111,8 @@ def dashboard():
     count_card.metric("Breach reports", f"{len(visible):,}", border=True)
     median_card.metric("Median affected per report", f"{visible[AFFECTED].median():,.1f}".removesuffix(".0"), border=True)
 
-    color_scale = alt.Scale(domain=types, range=[PALETTE[index % len(PALETTE)] for index in range(len(types))])
+    type_colors = {name: PALETTE[index % len(PALETTE)] for index, name in enumerate(types)}
+    color_scale = alt.Scale(domain=list(type_colors), range=list(type_colors.values()))
     colors = alt.Color(f"{TYPE}:N", scale=color_scale, legend=None)
     category = alt.Y(f"{TYPE}:N", title=None, sort=alt.SortField("Total", order="descending"),
                      axis=alt.Axis(labelLimit=225))
@@ -127,7 +130,7 @@ def dashboard():
             y=category, color=colors,
             tooltip=[TYPE, alt.Tooltip("Total:Q", format=",.0f"), alt.Tooltip("Impact share:Q", format=".1%")],
         )
-        labels = base.mark_text(align="left", dx=6, fontWeight="bold").encode(
+        labels = base.mark_text(align="left", dx=6, fontWeight="bold", fontSize=14, color=value_color).encode(
             x=alt.X("Total:Q"), y=category, text="Impact label:N",
         )
         st.altair_chart((impact + labels).properties(height=max(180, len(summary) * 37)), width="stretch")
@@ -142,14 +145,23 @@ def dashboard():
             tooltip=[TYPE, alt.Tooltip("Reports:Q", format=",d"), alt.Tooltip("Report share:Q", format=".1%")],
         )
         center = alt.Chart(pd.DataFrame({"label": [f"{len(visible):,} reports"]})).mark_text(
-            fontSize=19, fontWeight="bold",
+            fontSize=22, fontWeight="bold", color=value_color,
         ).encode(text="label:N")
         st.altair_chart((donut + center).properties(height=245), width="stretch")
-        breakdown = " · ".join(
-            f"**{row[TYPE]}** {row['Report share']:.1%}"
-            for _, row in summary.sort_values("Reports", ascending=False).iterrows()
+        key_items = []
+        for _, row in summary.sort_values("Reports", ascending=False).iterrows():
+            name = row[TYPE]
+            swatch = type_colors[name]
+            key_items.append(
+                '<span style="display:inline-flex;align-items:center;gap:.45rem">'
+                f'<span aria-hidden="true" style="width:.8rem;height:.8rem;border-radius:50%;background:{swatch}"></span>'
+                f'<span>{escape(name)} <strong>{row["Report share"]:.1%}</strong></span></span>'
+            )
+        st.html(
+            '<div role="group" aria-label="Breach type color key" '
+            'style="display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem 1.25rem;padding:.5rem">'
+            + "".join(key_items) + "</div>"
         )
-        st.markdown(breakdown)
 
     with st.container(border=True):
         st.subheader("Typical breach size")
@@ -167,7 +179,7 @@ def dashboard():
             color=colors,
             tooltip=[TYPE, alt.Tooltip("Median:Q", format=",.1f"), alt.Tooltip("Reports:Q", format=",d")],
         )
-        values = median_base.mark_text(align="left", dx=10, fontWeight="bold").encode(text="MedianLabel:N")
+        values = median_base.mark_text(align="left", dx=10, fontWeight="bold", fontSize=14, color=value_color).encode(text="MedianLabel:N")
         st.altair_chart((stems + dots + values).properties(height=max(155, len(summary) * 32)), width="stretch")
 
     with st.container(border=True):
@@ -201,7 +213,7 @@ def dashboard():
             tooltip=[entity, TYPE, alt.Tooltip(f"{DATE}:T", title="Submitted", format="%b %d, %Y"),
                      alt.Tooltip(f"{AFFECTED}:Q", format=",.0f")],
         )
-        labels = ranked.mark_text(align="left", dx=6, fontWeight="bold").encode(text="Impact label:N")
+        labels = ranked.mark_text(align="left", dx=6, fontWeight="bold", fontSize=14, color=value_color).encode(text="Impact label:N")
         st.altair_chart((bars + labels).properties(height=max(110, len(largest) * 33)), width="stretch")
 
     with st.expander("Exact figures by breach type"):
