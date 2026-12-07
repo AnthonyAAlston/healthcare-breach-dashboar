@@ -204,7 +204,7 @@ def dashboard():
         largest["Impact label"] = largest[AFFECTED].map(concise)
         ranked = alt.Chart(largest).encode(
             y=alt.Y("Report:N", title=None, sort=alt.SortField("Rank", order="ascending"),
-                    axis=alt.Axis(labelLimit=280)),
+                    axis=alt.Axis(labelLimit=320, labelOverlap=False)),
             x=alt.X(f"{AFFECTED}:Q", title="Reported individuals affected", axis=alt.Axis(format="~s"),
                     scale=alt.Scale(domain=[0, max(1, float(largest[AFFECTED].max()) * 1.2)])),
         )
@@ -214,7 +214,7 @@ def dashboard():
                      alt.Tooltip(f"{AFFECTED}:Q", format=",.0f")],
         )
         labels = ranked.mark_text(align="left", dx=6, fontWeight="bold", fontSize=14, color=value_color).encode(text="Impact label:N")
-        st.altair_chart((bars + labels).properties(height=max(110, len(largest) * 33)), width="stretch")
+        st.altair_chart((bars + labels).properties(height=max(140, len(largest) * 55)), width="stretch")
 
     with st.expander("Exact figures by breach type"):
         st.dataframe(
