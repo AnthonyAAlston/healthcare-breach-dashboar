@@ -112,15 +112,23 @@ def dashboard():
     category = alt.Y(f"{TYPE}:N", title=None, sort=alt.SortField("Total", order="descending"),
                      axis=alt.Axis(labelLimit=225))
     base = alt.Chart(summary)
+    summary["Impact label"] = summary["Total"].map(concise)
     with st.container(border=True):
         st.subheader("Total reported impact by breach type")
-        st.caption(f"{leader[TYPE]} accounted for {leader['Impact share']:.1%} of reported individuals affected in this view.")
+        st.markdown(
+            f"**{leader[TYPE]}** accounted for **{leader['Impact share']:.1%} of reported individuals affected** "
+            f"and **{leader['Report share']:.1%} of breach reports** in this view."
+        )
         impact = base.mark_bar(cornerRadiusEnd=5, size=21).encode(
-            x=alt.X("Total:Q", title="Reported individuals affected", axis=alt.Axis(format="~s")),
+            x=alt.X("Total:Q", title="Reported individuals affected", axis=alt.Axis(format="~s"),
+                    scale=alt.Scale(domain=[0, max(1, float(leader["Total"]) * 1.18)])),
             y=category, color=colors,
             tooltip=[TYPE, alt.Tooltip("Total:Q", format=",.0f"), alt.Tooltip("Impact share:Q", format=".1%")],
         )
-        st.altair_chart(impact.properties(height=max(180, len(summary) * 37)), width="stretch")
+        labels = base.mark_text(align="left", dx=6, fontWeight="bold").encode(
+            x=alt.X("Total:Q"), y=category, text="Impact label:N",
+        )
+        st.altair_chart((impact + labels).properties(height=max(180, len(summary) * 37)), width="stretch")
 
     frequency_column, size_column = st.columns(2, gap="medium")
     with frequency_column.container(border=True):
